@@ -1,0 +1,418 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VD ModTest AI — Real Headless Minecraft Mod Runner</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a29;
+      --border: #253047;
+      --accent: #22c55e;
+      --accent-hover: #16a34a;
+      --blue: #3b82f6;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --danger: #ef4444;
+    }
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      padding: 24px;
+    }
+    .container { max-width: 1100px; margin: 0 auto; }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 16px;
+      margin-bottom: 24px;
+    }
+    h1 { margin: 0; font-size: 1.5rem; display: flex; align-items: center; gap: 10px; }
+    .badge {
+      background: rgba(34, 197, 94, 0.15);
+      color: var(--accent);
+      border: 1px solid rgba(34, 197, 94, 0.4);
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+    .card h2 { margin-top: 0; font-size: 1.1rem; color: #e2e8f0; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin: 12px 0 6px; }
+    input, select, textarea {
+      width: 100%;
+      background: #090d14;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-size: 0.9rem;
+    }
+    textarea { resize: vertical; min-height: 75px; }
+    .dropzone {
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 24px;
+      text-align: center;
+      cursor: pointer;
+      transition: 0.2s;
+      background: #090d14;
+    }
+    .dropzone:hover { border-color: var(--accent); }
+    button {
+      width: 100%;
+      margin-top: 16px;
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #052e16;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    button:hover { background: var(--accent-hover); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .btn-secondary {
+      background: var(--blue);
+      color: white;
+      margin-top: 10px;
+    }
+    .console {
+      background: #05080f;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: Consolas, monospace;
+      font-size: 0.82rem;
+      height: 220px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      color: #cbd5e1;
+    }
+    .gallery {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-top: 14px;
+    }
+    .shot-box {
+      background: #090d14;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      text-align: center;
+    }
+    .shot-box img {
+      width: 100%;
+      border-radius: 6px;
+      display: none;
+    }
+    .warn { color: #fbbf24; }
+    .err { color: var(--danger); }
+    .ok { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>🧱 VD ModTest AI <span class="badge">REAL GITHUB HEADLESS RUNNER</span></h1>
+      <span style="color: var(--muted); font-size: 0.85rem;">Hidden Xvfb + Minecraft 1.21.1</span>
+    </header>
+
+    <div class="grid">
+      <!-- LEFT PANEL: CONFIG & UPLOAD -->
+      <div class="card">
+        <h2>1. GitHub Cloud Runner Connection</h2>
+        <label>GitHub Username (e.g., kalpeshdarji)</label>
+        <input id="ghUser" placeholder="Your GitHub username" />
+
+        <label>Repository Name</label>
+        <input id="ghRepo" value="vd-modtest-ai" />
+
+        <label>GitHub Personal Access Token (Needs 'repo' & 'workflow' scope)</label>
+        <input id="ghToken" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" />
+
+        <h2 style="margin-top: 22px;">2. Mod JAR & Target Environment</h2>
+        <div class="dropzone" id="dropzone">
+          <strong id="fileLabel">Click or Drag & Drop your .JAR mod file here</strong>
+          <div style="font-size: 0.8rem; color: var(--muted); margin-top: 6px;">
+            Inspects fabric.mod.json + .obj models locally, then uploads to hidden Minecraft runner
+          </div>
+          <input type="file" id="modFile" accept=".jar" hidden />
+        </div>
+
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px;">
+          <div>
+            <label>Mod Loader</label>
+            <select id="loader">
+              <option value="fabric">Fabric</option>
+              <option value="neoforge">NeoForge</option>
+              <option value="forge">Forge</option>
+            </select>
+          </div>
+          <div>
+            <label>Minecraft Version</label>
+            <select id="mcVersion">
+              <option value="1.21.1">1.21.1</option>
+              <option value="1.21.4">1.21.4</option>
+              <option value="1.20.1">1.20.1</option>
+            </select>
+          </div>
+        </div>
+
+        <label>Mod Function / AI Test Prompt</label>
+        <textarea id="behaviorPrompt" placeholder="Example: Spawn godzilla:godzilla in flat world, check if entity spawns without crash, verify hitbox and model visibility."></textarea>
+
+        <label>Required In-Game Screenshots Prompt</label>
+        <textarea id="screenshotPrompt" placeholder="Example: 1) Front full-body view of Godzilla, 2) F3+B hitbox view to verify model is centered inside hitbox."></textarea>
+
+        <button id="runBtn" onclick="startRealTest()">🚀 Upload Mod & Launch Hidden Minecraft</button>
+        <button class="btn-secondary" onclick="fetchRealResults()">🔄 Fetch Latest Screenshots & Logs from GitHub</button>
+      </div>
+
+      <!-- RIGHT PANEL: LIVE LOGS & REAL IN-GAME SCREENSHOTS -->
+      <div class="card">
+        <h2>3. Local Pre-Check & Hidden Runner Console</h2>
+        <div class="console" id="consoleLog">Ready. Select your .jar file and enter your GitHub details to run a real hidden Minecraft test...</div>
+
+        <h2 style="margin-top: 20px;">4. Real In-Game Screenshots (From Hidden Xvfb)</h2>
+        <div class="gallery">
+          <div class="shot-box">
+            <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 6px;">Screenshot 1 (World / Spawn)</div>
+            <img id="img1" alt="In-game screenshot 1" />
+            <div id="img1Placeholder" style="padding: 35px 10px; color: var(--muted); font-size: 0.8rem;">Waiting for GitHub Action run...</div>
+          </div>
+          <div class="shot-box">
+            <div style="font-size: 0.8rem; color: var(--muted); margin-bottom: 6px;">Screenshot 2 (Entity / Hitbox)</div>
+            <img id="img2" alt="In-game screenshot 2" />
+            <div id="img2Placeholder" style="padding: 35px 10px; color: var(--muted); font-size: 0.8rem;">Waiting for GitHub Action run...</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let selectedFile = null;
+    let fileBase64 = null;
+
+    const dropzone = document.getElementById('dropzone');
+    const fileInput = document.getElementById('modFile');
+
+    dropzone.onclick = () => fileInput.click();
+    fileInput.onchange = (e) => handleFile(e.target.files[0]);
+
+    function log(msg, cls = '') {
+      const box = document.getElementById('consoleLog');
+      const line = document.createElement('div');
+      if (cls) line.className = cls;
+      line.textContent = `[${new Date().toLocaleTimeString()}] ${msg}`;
+      box.appendChild(line);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    async function handleFile(file) {
+      if (!file) return;
+      selectedFile = file;
+      document.getElementById('fileLabel').textContent = `Selected: ${file.name} (${(file.size / 1024).toFixed(1)} KB)`;
+      log(`Inspecting ${file.name} locally before cloud launch...`);
+
+      // Read Base64 for GitHub upload
+      const reader = new FileReader();
+      reader.onload = () => {
+        fileBase64 = reader.result.split(',')[1];
+      };
+      reader.readAsDataURL(file);
+
+      // Real JAR inspection using JSZip
+      try {
+        const zip = await JSZip.loadAsync(file);
+        const modJsonFile = zip.file('fabric.mod.json');
+        if (modJsonFile) {
+          const text = await modJsonFile.async('string');
+          const json = JSON.parse(text);
+          log(`Found fabric.mod.json -> id: "${json.id}", mc: "${json.depends?.minecraft}"`, 'ok');
+          if (json.depends?.geckolib) {
+            log(`WARNING: Mod still requires geckolib (${json.depends.geckolib}). Make sure it is installed or removed!`, 'warn');
+          }
+        } else {
+          log('WARNING: fabric.mod.json not found in root of JAR!', 'err');
+        }
+
+        // Check OBJ vertex centering if an .obj exists inside the JAR
+        const objFiles = Object.keys(zip.files).filter(name => name.endsWith('.obj'));
+        for (const objPath of objFiles) {
+          const objText = await zip.file(objPath).async('string');
+          let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+          for (const line of objText.split('\n')) {
+            if (line.startsWith('v ')) {
+              const p = line.trim().split(/\s+/);
+              const x = parseFloat(p[1]), y = parseFloat(p[2]);
+              if (x < minX) minX = x; if (x > maxX) maxX = x;
+              if (y < minY) minY = y; if (y > maxY) maxY = y;
+            }
+          }
+          if (Math.abs((minX + maxX) / 2) > 10) {
+            log(`OBJ Check (${objPath}): Model is off-center (X center = ${((minX + maxX) / 2).toFixed(1)}). Ensure auto-center is in Renderer!`, 'warn');
+          } else {
+            log(`OBJ Check (${objPath}): Centered properly.`, 'ok');
+          }
+        }
+      } catch (err) {
+        log('Could not inspect JAR zip: ' + err.message, 'err');
+      }
+    }
+
+    async function startRealTest() {
+      const user = document.getElementById('ghUser').value.trim();
+      const repo = document.getElementById('ghRepo').value.trim();
+      const token = document.getElementById('ghToken').value.trim();
+      const loader = document.getElementById('loader').value;
+      const mcVersion = document.getElementById('mcVersion').value;
+      const behaviorPrompt = document.getElementById('behaviorPrompt').value;
+      const screenshotPrompt = document.getElementById('screenshotPrompt').value;
+
+      if (!user || !repo || !token) {
+        log('ERROR: Enter your GitHub Username, Repo, and Personal Access Token first.', 'err');
+        return;
+      }
+      if (!selectedFile || !fileBase64) {
+        log('ERROR: Please select a .jar mod file first.', 'err');
+        return;
+      }
+
+      const btn = document.getElementById('runBtn');
+      btn.disabled = true;
+      const remotePath = `mods/${selectedFile.name}`;
+
+      try {
+        log(`Uploading ${selectedFile.name} to GitHub (${user}/${repo}/${remotePath})...`);
+
+        // Check if file already exists to get its SHA
+        let sha = null;
+        const checkRes = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${remotePath}`, {
+          headers: { Authorization: `Bearer ${token}` }
+        });
+        if (checkRes.ok) {
+          const existing = await checkRes.json();
+          sha = existing.sha;
+        }
+
+        // Upload JAR to GitHub repo
+        const putRes = await fetch(`https://api.github.com/repos/${user}/${repo}/contents/${remotePath}`, {
+          method: 'PUT',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            message: `Upload ${selectedFile.name} for automated Minecraft test`,
+            content: fileBase64,
+            ...(sha ? { sha } : {})
+          })
+        });
+
+        if (!putRes.ok) {
+          const errData = await putRes.json();
+          throw new Error(errData.message || 'Failed to upload JAR to GitHub');
+        }
+        log('Mod JAR uploaded successfully!', 'ok');
+
+        // Trigger the hidden Xvfb Minecraft GitHub Action
+        log('Triggering hidden Linux Xvfb Minecraft runner (takes ~3-5 minutes)...');
+        const dispatchRes = await fetch(`https://api.github.com/repos/${user}/${repo}/actions/workflows/modtest.yml/dispatches`, {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              mod_file: remotePath,
+              mc_version: mcVersion,
+              loader: loader,
+              behavior_prompt: behaviorPrompt || 'Default spawn test',
+              screenshot_prompt: screenshotPrompt || 'Default screenshots'
+            }
+          })
+        });
+
+        if (!dispatchRes.ok) {
+          const errData = await dispatchRes.json();
+          throw new Error(errData.message || 'Failed to trigger GitHub Action workflow');
+        }
+
+        log('SUCCESS! Hidden Minecraft instance is booting on GitHub Actions.', 'ok');
+        log(`Watch live progress at: https://github.com/${user}/${repo}/actions`);
+        log('Wait ~4 minutes, then click "Fetch Latest Screenshots & Logs from GitHub".', 'warn');
+      } catch (err) {
+        log('ERROR: ' + err.message, 'err');
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function fetchRealResults() {
+      const user = document.getElementById('ghUser').value.trim();
+      const repo = document.getElementById('ghRepo').value.trim();
+      if (!user || !repo) {
+        log('Enter GitHub Username and Repo first.', 'err');
+        return;
+      }
+
+      const ts = Date.now();
+      const baseUrl = `https://raw.githubusercontent.com/${user}/${repo}/main/public_results`;
+      log('Fetching real screenshots and Minecraft log from GitHub...');
+
+      const img1 = document.getElementById('img1');
+      const img2 = document.getElementById('img2');
+
+      img1.src = `${baseUrl}/shot_1_ingame.png?t=${ts}`;
+      img1.onload = () => {
+        img1.style.display = 'block';
+        document.getElementById('img1Placeholder').style.display = 'none';
+        log('Loaded Screenshot 1 from hidden Minecraft session!', 'ok');
+      };
+
+      img2.src = `${baseUrl}/shot_2_entity.png?t=${ts}`;
+      img2.onload = () => {
+        img2.style.display = 'block';
+        document.getElementById('img2Placeholder').style.display = 'none';
+        log('Loaded Screenshot 2 from hidden Minecraft session!', 'ok');
+      };
+
+      try {
+        const logRes = await fetch(`${baseUrl}/minecraft_live.log?t=${ts}`);
+        if (logRes.ok) {
+          const logText = await logRes.text();
+          log('--- REAL MINECRAFT LOG ---\n' + logText.slice(-1500));
+        } else {
+          log('Results not pushed yet—GitHub Action may still be running (check the Actions tab).', 'warn');
+        }
+      } catch (e) {
+        log('Could not fetch log yet: ' + e.message, 'warn');
+      }
+    }
+  </script>
+</body>
+</html>
