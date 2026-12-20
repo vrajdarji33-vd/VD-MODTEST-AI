@@ -1,0 +1,19 @@
+=== Inspecting Mod Metadata ===
+{
+  "schemaVersion": 1,
+  "id": "godzilla",
+  "version": "1.0.0",
+  "name": "Bloodbath Godzilla Horror",
+  "description": "Giant 3D animated Bloodbath Godzilla boss with horror atmosphere.",
+  "authors": [ "VD Corporation" ],
+  "environment": "*",
+  "entrypoints": {
+    "main": [ "com.vd.godzilla.GodzillaMod" ],
+    "client": [ "com.vd.godzilla.client.GodzillaModClient" ]
+  },
+  "depends": {
+    "fabricloader": ">=0.18.1",
+    "fabric-api": "*",
+    "minecraft": "1.21.1"
+  }
+}
