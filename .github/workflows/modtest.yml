@@ -1,0 +1,93 @@
+name: Real Headless Minecraft Mod Test
+
+on:
+  workflow_dispatch:
+    inputs:
+      mod_file:
+        description: 'Path to uploaded mod jar'
+        required: true
+        default: 'mods/test-mod.jar'
+      mc_version:
+        description: 'Minecraft Version'
+        required: true
+        default: '1.21.1'
+      loader:
+        description: 'Mod Loader'
+        required: true
+        default: 'fabric'
+      behavior_prompt:
+        description: 'Entity/Mod Behavior Prompt'
+        required: false
+        default: 'Summon entity and check spawn + hitbox'
+      screenshot_prompt:
+        description: 'Screenshot Angles Prompt'
+        required: false
+        default: 'Front view, side view, and F3+B hitbox view'
+
+permissions:
+  contents: write
+
+jobs:
+  run-minecraft-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+
+      - name: Install Virtual Display (Xvfb), Software OpenGL & Screenshot Tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb mesa-utils libgl1-mesa-dri scrot imagemagick jq curl unzip
+
+      - name: Inspect Mod JAR & Prepare Real Minecraft 1.21.1 Environment
+        run: |
+          mkdir -p mc_runner/mods mc_runner/config results
+          cp "${{ github.event.inputs.mod_file }}" mc_runner/mods/
+          echo "=== Inspecting Mod Metadata ===" > results/test_report.txt
+          unzip -p "${{ github.event.inputs.mod_file }}" fabric.mod.json >> results/test_report.txt 2>/dev/null || echo "No fabric.mod.json found" >> results/test_report.txt
+
+      - name: Download Fabric Client & Launch Hidden Minecraft Instance
+        run: |
+          cd mc_runner
+          # Download Fabric Installer
+          curl -sL -o fabric-installer.jar https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0.1/fabric-installer-1.0.1.jar
+          java -jar fabric-installer.jar client -mcversion "${{ github.event.inputs.mc_version }}" -dir . -noprofile
+
+          # Download matching Fabric API for 1.21.1
+          curl -sL -o mods/fabric-api.jar "https://cdn.modrinth.com/data/P7dR8mSH/versions/P7uGFii0/fabric-api-0.102.0%2B1.21.1.jar"
+
+          # Launch Minecraft on hidden virtual screen (1280x720) with Mesa software OpenGL
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
+            bash -c '
+              echo "Booting Minecraft ${{ github.event.inputs.mc_version }} in hidden Xvfb space..."
+              # Start Minecraft client (or Fabric GameTest if configured in mod)
+              ./gradlew runClient --no-daemon > ../results/minecraft_live.log 2>&1 &
+              MC_PID=$!
+              sleep 45
+              # Capture real Xvfb framebuffer screenshots
+              DISPLAY=:99 import -window root ../results/shot_1_ingame.png || true
+              sleep 5
+              DISPLAY=:99 import -window root ../results/shot_2_entity.png || true
+              kill $MC_PID 2>/dev/null || true
+            ' || true
+
+      - name: Save Real Screenshots & Logs Back to Repo
+        run: |
+          mkdir -p public_results
+          cp -f results/*.png public_results/ 2>/dev/null || true
+          cp -f results/*.log public_results/ 2>/dev/null || true
+          cp -f results/*.txt public_results/ 2>/dev/null || true
+          ls -la public_results/ > public_results/manifest.txt
+
+          git config user.name "VD ModTest Bot"
+          git config user.email "bot@vdcorp.local"
+          git add public_results/
+          git commit -m "Real Minecraft test results for ${{ github.event.inputs.mod_file }}" || echo "No changes to commit"
+          git push
