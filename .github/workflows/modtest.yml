@@ -40,40 +40,32 @@ jobs:
           java-version: '21'
           distribution: 'temurin'
 
-      - name: Install Virtual Display (Xvfb), Software OpenGL & Screenshot Tools
+      - name: Install Virtual Display (Xvfb), Software OpenGL & Tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y xvfb mesa-utils libgl1-mesa-dri scrot imagemagick jq curl unzip
+          sudo apt-get install -y xvfb mesa-utils libgl1-mesa-dri scrot imagemagick curl unzip git
 
-      - name: Inspect Mod JAR & Prepare Real Minecraft 1.21.1 Environment
+      - name: Prepare Fabric 1.21.1 Runner (with Gradle)
         run: |
-          mkdir -p mc_runner/mods mc_runner/config results
-          cp "${{ github.event.inputs.mod_file }}" mc_runner/mods/
-          echo "=== Inspecting Mod Metadata ===" > results/test_report.txt
-          unzip -p "${{ github.event.inputs.mod_file }}" fabric.mod.json >> results/test_report.txt 2>/dev/null || echo "No fabric.mod.json found" >> results/test_report.txt
+          mkdir -p results
+          git clone --depth 1 --branch 1.21 https://github.com/FabricMC/fabric-example-mod.git mc_runner
+          mkdir -p mc_runner/run/mods
+          cp "${{ github.event.inputs.mod_file }}" mc_runner/run/mods/
+          curl -sL -o mc_runner/run/mods/fabric-api.jar "https://cdn.modrinth.com/data/P7dR8mSH/versions/P7uGFii0/fabric-api-0.102.0%2B1.21.1.jar"
+          chmod +x mc_runner/gradlew
 
-      - name: Download Fabric Client & Launch Hidden Minecraft Instance
+      - name: Launch Hidden Minecraft Instance & Capture Screenshots
         run: |
           cd mc_runner
-          # Download Fabric Installer
-          curl -sL -o fabric-installer.jar https://maven.fabricmc.net/net/fabricmc/fabric-installer/1.0.1/fabric-installer-1.0.1.jar
-          java -jar fabric-installer.jar client -mcversion "${{ github.event.inputs.mc_version }}" -dir . -noprofile
-
-          # Download matching Fabric API for 1.21.1
-          curl -sL -o mods/fabric-api.jar "https://cdn.modrinth.com/data/P7dR8mSH/versions/P7uGFii0/fabric-api-0.102.0%2B1.21.1.jar"
-
-          # Launch Minecraft on hidden virtual screen (1280x720) with Mesa software OpenGL
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run --auto-servernum --server-args="-screen 0 1280x720x24" \
             bash -c '
               echo "Booting Minecraft ${{ github.event.inputs.mc_version }} in hidden Xvfb space..."
-              # Start Minecraft client (or Fabric GameTest if configured in mod)
               ./gradlew runClient --no-daemon > ../results/minecraft_live.log 2>&1 &
               MC_PID=$!
-              sleep 45
-              # Capture real Xvfb framebuffer screenshots
+              sleep 90
               DISPLAY=:99 import -window root ../results/shot_1_ingame.png || true
-              sleep 5
+              sleep 10
               DISPLAY=:99 import -window root ../results/shot_2_entity.png || true
               kill $MC_PID 2>/dev/null || true
             ' || true
@@ -83,7 +75,6 @@ jobs:
           mkdir -p public_results
           cp -f results/*.png public_results/ 2>/dev/null || true
           cp -f results/*.log public_results/ 2>/dev/null || true
-          cp -f results/*.txt public_results/ 2>/dev/null || true
           ls -la public_results/ > public_results/manifest.txt
 
           git config user.name "VD ModTest Bot"
